@@ -14,6 +14,7 @@ The config written here matches the agreed rule-driven YAML shape. If haka's key
 differ, only this template (CONFIG_TEMPLATE) changes — tests stay intact.
 """
 import os
+import signal
 import socket
 import subprocess
 import time
@@ -97,7 +98,7 @@ def gateway(tmp_path):
             "python -m opportunistic_llm_gateway --config {config}",
         )
         cmd = cmd_tmpl.format(config=str(cfg_path), port=gw_port)
-        proc = subprocess.Popen(cmd, shell=True)
+        proc = subprocess.Popen(cmd, shell=True, start_new_session=True)
         procs.append(proc)
 
         base = f"http://127.0.0.1:{gw_port}"
@@ -118,10 +119,13 @@ def gateway(tmp_path):
     yield _make
 
     for p in procs:
-        p.terminate()
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            continue
         try:
             p.wait(timeout=5)
         except Exception:
-            p.kill()
+            os.killpg(p.pid, signal.SIGKILL)
     for s in stubs:
         s.stop()
