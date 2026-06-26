@@ -47,7 +47,7 @@ def make_config(gw_port, backend, metrics, *, max_concurrency=2,
             "gates": [
                 {"metric": "vllm:num_requests_waiting", "op": "==", "value": 0},
                 {"metric": "vllm:num_requests_running", "op": "<=", "value": 8},
-                {"metric": "vllm:gpu_cache_usage_perc", "op": "<=", "value": 0.6},
+                {"metric": "vllm:kv_cache_usage_perc", "op": "<=", "value": 0.6},
             ],
         },
         "admission": {"max_concurrency": max_concurrency, "retry_after_s": 2},
@@ -85,7 +85,7 @@ def gateway(tmp_path):
         metrics.set(**{  # gate OPEN by default
             "vllm:num_requests_waiting": 0.0,
             "vllm:num_requests_running": 0.0,
-            "vllm:gpu_cache_usage_perc": 0.0,
+            "vllm:kv_cache_usage_perc": 0.0,
         })
         gw_port = _free_port()
         cfg = make_config(gw_port, backend, metrics, **overrides)

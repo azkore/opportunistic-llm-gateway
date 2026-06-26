@@ -96,7 +96,7 @@ def test_gate_closed_on_running_threshold(gateway):
 
 def test_gate_closed_on_kv_threshold(gateway):
     gw = gateway()
-    gw.metrics.set(**{"vllm:gpu_cache_usage_perc": 0.7})  # > 0.6
+    gw.metrics.set(**{"vllm:kv_cache_usage_perc": 0.7})  # > 0.6
     time.sleep(0.5)
     r = httpx.post(gw.url(CHAT), json=_chat_body(max_tokens=16), timeout=30)
     assert r.status_code == CODE_GATED

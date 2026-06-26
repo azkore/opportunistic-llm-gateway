@@ -89,8 +89,8 @@ metrics:
       metric: "vllm:num_requests_running"
       op: "<="
       value: 8
-    - name: gpu cache usage below low-priority threshold
-      metric: "vllm:gpu_cache_usage_perc"
+    - name: KV cache usage below low-priority threshold
+      metric: "vllm:kv_cache_usage_perc"
       op: "<="
       value: 0.6
 

@@ -23,7 +23,7 @@ class MetricsStub:
         self.values = {
             "vllm:num_requests_waiting": 0.0,
             "vllm:num_requests_running": 0.0,
-            "vllm:gpu_cache_usage_perc": 0.0,
+            "vllm:kv_cache_usage_perc": 0.0,
         }
         self.available = True
         self._lock = threading.Lock()
