@@ -33,6 +33,8 @@ admission:
 
 limits:
   max_output_tokens: 512
+  max_choices: 1
+  max_best_of: 1
   on_exceed: reject
   max_body_bytes: 1048576
   allowed_models: []

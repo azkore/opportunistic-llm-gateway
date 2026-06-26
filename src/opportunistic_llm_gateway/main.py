@@ -150,7 +150,7 @@ async def models(request: Request) -> Response:
     return Response(
         content=upstream_response.content,
         status_code=upstream_response.status_code,
-        headers=response_headers(upstream_response),
+        headers=response_headers(upstream_response, strip_content_encoding=True),
         media_type=upstream_response.headers.get("content-type"),
     )
 
@@ -162,7 +162,11 @@ async def proxy_v1(path: str, request: Request) -> Response:
     if route_path not in state.config.limits.allowed_paths:
         raise HTTPException(status_code=404, detail="path is not enabled")
 
-    body = validate_and_transform_body(await request.body(), route_path, state.config)
+    body = validate_and_transform_body(
+        await read_limited_body(request, state.config),
+        route_path,
+        state.config,
+    )
 
     decision = state.poller.decision()
     if not decision.open:
@@ -214,6 +218,24 @@ def gateway_state(request: Request) -> AppState:
     return request.app.state.gateway
 
 
+async def read_limited_body(request: Request, config: AppConfig) -> bytes:
+    limit = config.limits.max_body_bytes
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > limit:
+                raise HTTPException(status_code=413, detail="request body too large")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid content-length header") from exc
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > limit:
+            raise HTTPException(status_code=413, detail="request body too large")
+    return bytes(body)
+
+
 def reject(state: AppState, decision: GateDecision) -> JSONResponse:
     return reject_with_status(state, decision.status_code, decision.reason)
 
@@ -247,11 +269,13 @@ def forward_headers(request: Request, config: AppConfig) -> dict[str, str]:
     return headers
 
 
-def response_headers(response: httpx.Response) -> dict[str, str]:
+def response_headers(response: httpx.Response, *, strip_content_encoding: bool = False) -> dict[str, str]:
     headers: dict[str, str] = {}
     for key, value in response.headers.items():
         lower = key.lower()
         if lower in HOP_BY_HOP_HEADERS or lower == "content-length":
+            continue
+        if strip_content_encoding and lower == "content-encoding":
             continue
         headers[key] = value
     return headers

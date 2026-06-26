@@ -176,7 +176,7 @@ async def main():
         return float("nan") if not a else round((b - a) / a * 100, 1)
 
     ttft_d = delta_pct(sa["ttft_p99_ms"], sb["ttft_p99_ms"])
-    itl_d = delta_pct(sa["itl_p50_ms"] and sa["itl_p99_ms"], sb["itl_p99_ms"])
+    itl_d = delta_pct(sa["itl_p99_ms"], sb["itl_p99_ms"])
     verdict = (ttft_d <= args.ttft_budget_pct) and (itl_d <= args.itl_budget_pct)
     print("\n" + json.dumps({
         "ttft_p99_delta_pct": ttft_d, "itl_p99_delta_pct": itl_d,

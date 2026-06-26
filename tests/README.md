@@ -31,8 +31,8 @@ If you chose different status codes, adjust the constants at the top of
 ## What's covered
 health (`/healthz` `/readyz` `/status`), gate-open proxy, gate-closed→429+Retry-After
 (on each of waiting/running/kv), fail-closed→503 on stale/unavailable metrics,
-concurrency-cap enforcement, body-size limit, max_tokens reject + clamp modes,
-default-max_tokens injection, streaming passthrough integrity.
+concurrency-cap enforcement, body-size limit, output/multiplier reject + clamp
+modes, default output-token injection, streaming passthrough integrity.
 
 ## Acceptance benchmark (run deliberately, never in CI-against-prod)
 `prod_isolation_bench.py` measures whether low-pri traffic perturbs the **priority**

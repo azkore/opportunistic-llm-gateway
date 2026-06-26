@@ -152,7 +152,10 @@ def parse_prometheus_text(text: str) -> dict[str, list[float]]:
         match = _SAMPLE_RE.match(line)
         if match is None:
             continue
-        value = float(match.group("value"))
+        try:
+            value = float(match.group("value"))
+        except ValueError:
+            continue
         if not math.isfinite(value):
             continue
         samples.setdefault(match.group("name"), []).append(value)

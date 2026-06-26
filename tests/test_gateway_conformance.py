@@ -8,8 +8,8 @@ Asserts the AGREED API contract — not the implementation:
   - metrics stale/unavailable: 503 (fail-closed), backend NOT hit
   - local concurrency cap: at most max_concurrency reach backend; excess 429
   - body-size limit: oversized body rejected (413), backend NOT hit
-  - max_tokens cap: over-limit rejected in reject mode (400) / clamped in clamp mode
-  - default max_tokens injection: absent -> backend sees the configured default
+  - output caps: over-limit rejected in reject mode (400) / clamped in clamp mode
+  - default output-token injection: absent -> backend sees the configured default
   - streaming passthrough: SSE chunks arrive incrementally, [DONE] preserved
 
 Status codes follow the contract (429 closed / 503 stale / 413 too-large / 400 reject).
@@ -151,11 +151,35 @@ def test_max_tokens_over_limit_clamped(gateway):
     assert got == 64, f"expected clamp to 64, backend saw {got}"
 
 
-def test_default_max_tokens_injected_when_absent(gateway):
-    gw = gateway(max_output_tokens=128)
-    r = httpx.post(gw.url(CHAT), json=_chat_body(), timeout=30)  # no max_tokens
+def test_max_completion_tokens_over_limit_rejected(gateway):
+    gw = gateway(max_output_tokens=64, on_exceed="reject")
+    r = httpx.post(gw.url(CHAT), json=_chat_body(max_completion_tokens=10_000), timeout=30)
+    assert r.status_code == CODE_REJECT
+    assert gw.backend.stats()["count"] == 0
+
+
+def test_output_multipliers_over_limit_rejected(gateway):
+    gw = gateway(on_exceed="reject")
+    for field in ("n", "best_of"):
+        r = httpx.post(gw.url(CHAT), json=_chat_body(**{field: 2}), timeout=30)
+        assert r.status_code == CODE_REJECT
+    assert gw.backend.stats()["count"] == 0
+
+
+def test_output_multipliers_over_limit_clamped(gateway):
+    gw = gateway(on_exceed="clamp")
+    r = httpx.post(gw.url(CHAT), json=_chat_body(n=3, best_of=4), timeout=30)
     assert r.status_code == 200
-    got = gw.backend.stats()["requests"][-1].get("max_tokens")
+    got = gw.backend.stats()["requests"][-1]
+    assert got["n"] == 1
+    assert got["best_of"] == 1
+
+
+def test_default_output_tokens_injected_when_absent(gateway):
+    gw = gateway(max_output_tokens=128)
+    r = httpx.post(gw.url(CHAT), json=_chat_body(), timeout=30)  # no token limit
+    assert r.status_code == 200
+    got = gw.backend.stats()["requests"][-1].get("max_completion_tokens")
     assert got == 128, f"expected injected default 128, backend saw {got}"
 
 

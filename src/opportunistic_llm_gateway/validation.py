@@ -24,27 +24,47 @@ def validate_and_transform_body(body: bytes, path: str, config: AppConfig) -> by
             detail="model is not allowed by gateway configuration",
         )
 
-    maybe_limit_output_tokens(payload, config)
+    maybe_limit_output(payload, path, config)
     return json.dumps(payload, separators=(",", ":")).encode()
 
 
-def maybe_limit_output_tokens(payload: dict[str, Any], config: AppConfig) -> None:
+def maybe_limit_output(payload: dict[str, Any], path: str, config: AppConfig) -> None:
     limit = config.limits.max_output_tokens
-    if limit is None:
-        return
+    if limit is not None:
+        for field in ("max_tokens", "max_completion_tokens"):
+            cap_integer_field(payload, field, limit, config)
+        inject_default_output_limit(payload, path, limit)
 
-    raw = payload.get("max_tokens")
-    if raw is None:
+    if config.limits.max_choices is not None:
+        cap_integer_field(payload, "n", config.limits.max_choices, config)
+
+    if config.limits.max_best_of is not None:
+        cap_integer_field(payload, "best_of", config.limits.max_best_of, config)
+
+
+def inject_default_output_limit(payload: dict[str, Any], path: str, limit: int) -> None:
+    if "max_tokens" in payload or "max_completion_tokens" in payload:
+        return
+    if path == "/v1/chat/completions":
+        payload["max_completion_tokens"] = limit
+    elif path == "/v1/completions":
         payload["max_tokens"] = limit
+
+
+def cap_integer_field(
+    payload: dict[str, Any],
+    field: str,
+    limit: int,
+    config: AppConfig,
+) -> None:
+    raw = payload.get(field)
+    if raw is None:
         return
     if not isinstance(raw, int) or isinstance(raw, bool):
-        raise HTTPException(status_code=400, detail="max_tokens must be an integer")
+        raise HTTPException(status_code=400, detail=f"{field} must be an integer")
     if raw <= limit:
         return
     if config.limits.on_exceed == "clamp":
-        payload["max_tokens"] = limit
+        payload[field] = limit
         return
-    raise HTTPException(
-        status_code=400,
-        detail=f"max_tokens exceeds configured limit {limit}",
-    )
+    raise HTTPException(status_code=400, detail=f"{field} exceeds configured limit {limit}")

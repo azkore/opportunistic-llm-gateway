@@ -49,14 +49,15 @@ not trusted.
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /healthz` | Liveness check. |
-| `GET /readyz` | Readiness check. Fails only when metrics are unavailable or stale. |
+| `GET /readyz` | Ready unless backend metrics are missing or stale. A closed gate still reports ready. |
 | `GET /status` | Current gate decision, rule results, metric age, and in-flight count. |
 | `GET /metrics` | Prometheus metrics for the gateway itself. |
-| `GET /v1/models` | Passthrough to the backend. |
+| `GET /v1/models` | Passthrough to the backend; not gated. |
 | `POST /v1/chat/completions` | Gated OpenAI-compatible chat completions proxy. |
 | `POST /v1/completions` | Gated OpenAI-compatible completions proxy. |
 
-Enabled proxy paths are configurable.
+Enabled proxy paths are configurable. Enabling a path proxies it to the
+backend unchanged, subject to the gateway's admission and request limits.
 
 ## Quick start with Docker
 
@@ -99,6 +100,8 @@ admission:
 
 limits:
   max_output_tokens: 512
+  max_choices: 1
+  max_best_of: 1
   on_exceed: reject   # reject or clamp
   max_body_bytes: 1048576
   allowed_models: []  # empty means any model
@@ -148,6 +151,13 @@ If metrics are missing or stale, the response is:
 HTTP/1.1 503 Service Unavailable
 ```
 
+Interpretation:
+
+- `429` means the backend is healthy but has no configured low-priority
+  headroom right now. Retry after the `Retry-After` delay.
+- `503` means the gateway cannot see backend state and is failing closed.
+  Retrying immediately will not help until metrics recover.
+
 ## Docker Compose example
 
 ```yaml
@@ -165,6 +175,10 @@ services:
 
 ## Configuration reference
 
+Set `GATEWAY_CONFIG=/path/to/config.yaml`, or start the module with
+`python -m opportunistic_llm_gateway --config /path/to/config.yaml`, to choose
+the YAML config file.
+
 ### `server`
 
 | Field | Default | Meaning |
@@ -180,7 +194,7 @@ container too.
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `base_url` | `http://127.0.0.1:8000` | OpenAI-compatible backend base URL. |
-| `timeout_s` | `null` | Timeout for proxied requests. `null` disables httpx's total timeout. |
+| `timeout_s` | `600` | Timeout for proxied requests. `null` disables httpx's total timeout and can leave low-priority slots stuck behind a stalled backend. |
 | `api_key` | `null` | Optional bearer token to send upstream. |
 
 `UPSTREAM_BASE_URL` and `UPSTREAM_API_KEY` environment variables override the
@@ -223,12 +237,16 @@ Rules are generic. vLLM metric names in examples are only examples.
 
 The local cap protects the backend from bursts that arrive between metrics
 polls.
+It is process-local: running multiple gateway processes or replicas multiplies
+the effective cap unless you add shared accounting outside this service.
 
 ### `limits`
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `max_output_tokens` | `512` | Maximum `max_tokens`; also injected when omitted. Set `null` to disable. |
+| `max_output_tokens` | `512` | Maximum `max_tokens` / `max_completion_tokens`; also injected when omitted on completion routes. Set `null` to disable. |
+| `max_choices` | `1` | Maximum `n` value. Set `null` to disable. |
+| `max_best_of` | `1` | Maximum legacy completions `best_of` value. Set `null` to disable. |
 | `on_exceed` | `reject` | `reject` over-limit requests or `clamp` them to the limit. |
 | `max_body_bytes` | `1048576` | Maximum JSON request body size. |
 | `allowed_models` | `[]` | Optional model allowlist. Empty means any model. |

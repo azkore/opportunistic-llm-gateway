@@ -20,7 +20,7 @@ class ServerConfig(BaseModel):
 
 class UpstreamConfig(BaseModel):
     base_url: str = "http://127.0.0.1:8000"
-    timeout_s: float | None = None
+    timeout_s: float | None = 600.0
     api_key: str | None = None
 
 
@@ -47,6 +47,8 @@ class AdmissionConfig(BaseModel):
 
 class LimitsConfig(BaseModel):
     max_output_tokens: int | None = 512
+    max_choices: int | None = 1
+    max_best_of: int | None = 1
     on_exceed: LimitMode = "reject"
     max_body_bytes: int = 1_048_576
     allowed_models: list[str] = Field(default_factory=list)
