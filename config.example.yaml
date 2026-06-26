@@ -1,0 +1,41 @@
+server:
+  host: 0.0.0.0
+  port: 8080
+
+upstream:
+  base_url: http://llm-backend:8000
+  timeout_s: 600
+
+metrics:
+  url: http://llm-backend:8000/metrics
+  poll_interval_s: 1
+  timeout_s: 2
+  staleness_timeout_s: 5
+  multi_series: max
+  gates:
+    # Example vLLM metric names. Replace these for other backends.
+    - name: no backend queue
+      metric: "vllm:num_requests_waiting"
+      op: "=="
+      value: 0
+    - name: running requests below low-priority threshold
+      metric: "vllm:num_requests_running"
+      op: "<="
+      value: 8
+    - name: gpu cache usage below low-priority threshold
+      metric: "vllm:gpu_cache_usage_perc"
+      op: "<="
+      value: 0.6
+
+admission:
+  max_concurrency: 2
+  retry_after_s: 2
+
+limits:
+  max_output_tokens: 512
+  on_exceed: reject
+  max_body_bytes: 1048576
+  allowed_models: []
+  allowed_paths:
+    - /v1/chat/completions
+    - /v1/completions
