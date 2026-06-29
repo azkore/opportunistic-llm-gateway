@@ -6,32 +6,36 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Operator = Literal["==", "!=", "<", "<=", ">", ">="]
 Reducer = Literal["max", "min", "sum", "first"]
 LimitMode = Literal["reject", "clamp"]
 
 
-class ServerConfig(BaseModel):
+class StrictBaseModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ServerConfig(StrictBaseModel):
     host: str = "0.0.0.0"
     port: int = 8080
 
 
-class UpstreamConfig(BaseModel):
+class UpstreamConfig(StrictBaseModel):
     base_url: str = "http://127.0.0.1:8000"
     timeout_s: float | None = 600.0
     api_key: str | None = None
 
 
-class GateRule(BaseModel):
+class GateRule(StrictBaseModel):
     name: str | None = None
     metric: str
     op: Operator
     value: float
 
 
-class MetricsConfig(BaseModel):
+class MetricsConfig(StrictBaseModel):
     url: str = "http://127.0.0.1:8000/metrics"
     poll_interval_s: float = 1.0
     timeout_s: float = 2.0
@@ -40,12 +44,12 @@ class MetricsConfig(BaseModel):
     gates: list[GateRule] = Field(default_factory=list)
 
 
-class AdmissionConfig(BaseModel):
+class AdmissionConfig(StrictBaseModel):
     max_concurrency: int = 2
     retry_after_s: int = 2
 
 
-class LimitsConfig(BaseModel):
+class LimitsConfig(StrictBaseModel):
     max_output_tokens: int | None = 512
     max_choices: int | None = 1
     max_best_of: int | None = 1
@@ -57,12 +61,18 @@ class LimitsConfig(BaseModel):
     )
 
 
-class AppConfig(BaseModel):
+class AppConfig(StrictBaseModel):
     server: ServerConfig = Field(default_factory=ServerConfig)
     upstream: UpstreamConfig = Field(default_factory=UpstreamConfig)
     metrics: MetricsConfig = Field(default_factory=MetricsConfig)
     admission: AdmissionConfig = Field(default_factory=AdmissionConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
+
+    @model_validator(mode="after")
+    def require_gate_rules_for_proxy_paths(self) -> "AppConfig":
+        if self.limits.allowed_paths and not self.metrics.gates:
+            raise ValueError("metrics.gates must contain at least one rule when proxy paths are enabled")
+        return self
 
 
 def load_config() -> AppConfig:

@@ -256,6 +256,11 @@ The gateway uses byte limits instead of token limits so it stays backend- and
 model-agnostic. If you need tokenizer-aware limits, add that as a deployment
 specific layer.
 
+Default output-token injection is implemented only for the built-in completion
+routes (`/v1/chat/completions` and `/v1/completions`). If you enable another
+generative route in `allowed_paths`, field caps still apply where the field
+names match, but omitted output limits are not injected automatically.
+
 ## Development
 
 ```bash

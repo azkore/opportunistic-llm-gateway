@@ -29,6 +29,8 @@ def validate_and_transform_body(body: bytes, path: str, config: AppConfig) -> by
 
 
 def maybe_limit_output(payload: dict[str, Any], path: str, config: AppConfig) -> None:
+    remove_null_output_fields(payload)
+
     limit = config.limits.max_output_tokens
     if limit is not None:
         for field in ("max_tokens", "max_completion_tokens"):
@@ -40,6 +42,12 @@ def maybe_limit_output(payload: dict[str, Any], path: str, config: AppConfig) ->
 
     if config.limits.max_best_of is not None:
         cap_integer_field(payload, "best_of", config.limits.max_best_of, config)
+
+
+def remove_null_output_fields(payload: dict[str, Any]) -> None:
+    for field in ("max_tokens", "max_completion_tokens", "n", "best_of"):
+        if field in payload and payload[field] is None:
+            del payload[field]
 
 
 def inject_default_output_limit(payload: dict[str, Any], path: str, limit: int) -> None:
@@ -57,9 +65,11 @@ def cap_integer_field(
     limit: int,
     config: AppConfig,
 ) -> None:
-    raw = payload.get(field)
-    if raw is None:
+    if field not in payload:
         return
+    raw = payload[field]
+    if raw is None:
+        raise HTTPException(status_code=400, detail=f"{field} must be an integer")
     if not isinstance(raw, int) or isinstance(raw, bool):
         raise HTTPException(status_code=400, detail=f"{field} must be an integer")
     if raw <= limit:

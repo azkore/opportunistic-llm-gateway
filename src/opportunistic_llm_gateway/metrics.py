@@ -100,6 +100,9 @@ class MetricPoller:
             self._last_error = None
 
     def decision(self) -> GateDecision:
+        if not self._config.metrics.gates:
+            return GateDecision(False, "no_gates_configured", 503, self._snapshot, [])
+
         snapshot = self._snapshot
         if snapshot is None:
             return GateDecision(False, "metrics_unavailable", 503, None, [])

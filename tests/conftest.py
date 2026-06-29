@@ -17,6 +17,7 @@ import os
 import signal
 import socket
 import subprocess
+import sys
 import time
 
 import httpx
@@ -93,9 +94,10 @@ def gateway(tmp_path):
         cfg_path = tmp_path / f"gw_{gw_port}.yaml"
         cfg_path.write_text(yaml.safe_dump(cfg))
 
+        default_cmd = f"{sys.executable} -m opportunistic_llm_gateway --config {{config}}"
         cmd_tmpl = os.getenv(
             "GATEWAY_CMD",
-            "python -m opportunistic_llm_gateway --config {config}",
+            default_cmd,
         )
         cmd = cmd_tmpl.format(config=str(cfg_path), port=gw_port)
         proc = subprocess.Popen(cmd, shell=True, start_new_session=True)
